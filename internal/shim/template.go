@@ -185,8 +185,16 @@ _cc_clip_post_text() {
 _cc_clip_sel=""
 _cc_clip_target=""
 _cc_clip_out=0
+_cc_clip_read_supported=1
 _cc_clip_want=""
 for _cc_clip_arg in "$@"; do
+    # An option cannot supply another option's value. In particular, do not
+    # consume -o as a target and accidentally enter the clipboard write path.
+    if [ -n "$_cc_clip_want" ]; then
+        case "$_cc_clip_arg" in
+            -*) _cc_clip_fallback "$@" ;;
+        esac
+    fi
     case "$_cc_clip_want" in
         sel) _cc_clip_sel="$_cc_clip_arg"; _cc_clip_want=""; continue ;;
         target) _cc_clip_target="$_cc_clip_arg"; _cc_clip_want=""; continue ;;
@@ -195,23 +203,25 @@ for _cc_clip_arg in "$@"; do
     case "$_cc_clip_arg" in
         -selection) _cc_clip_want=sel ;;
         -t|-target) _cc_clip_want=target ;;
-        -sel|-d|-display|-l|-loops) _cc_clip_want=skip ;;
+        -d|-display|-l|-loops) _cc_clip_want=skip ;;
         -o|-out) _cc_clip_out=1 ;;
+        -silent|-quiet|-verbose) ;;
+        *) _cc_clip_read_supported=0 ;;
     esac
 done
 
 _cc_clip_kind="passthrough"
 # An option left without its value is malformed: let the real xclip decide.
 if [ -z "$_cc_clip_want" ] && [ "$_cc_clip_sel" = "clipboard" ]; then
-    if [ "$_cc_clip_out" -eq 1 ]; then
+    if [ "$_cc_clip_out" -eq 0 ]; then
+        _cc_clip_kind="write"
+    elif [ "$_cc_clip_read_supported" -eq 1 ]; then
         case "$_cc_clip_target" in
             TARGETS) _cc_clip_kind="targets" ;;
             image/*) _cc_clip_kind="image" ;;
             ""|UTF8_STRING|TEXT|STRING|text/plain*) _cc_clip_kind="text" ;;
             *) ;; # other targets (text/html, ...) pass through
         esac
-    else
-        _cc_clip_kind="write"
     fi
 fi
 

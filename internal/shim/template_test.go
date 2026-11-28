@@ -463,6 +463,42 @@ func TestShimInterceptsMatchingInvocations(t *testing.T) {
 			expect: expectFallback,
 		},
 		{
+			name:   "xclip_read_file_argument_passthrough",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "payload.txt", "-o"},
+			expect: expectFallback,
+		},
+		{
+			name:   "xclip_read_unknown_option_passthrough",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "-unsupported", "-o"},
+			expect: expectFallback,
+		},
+		{
+			name:   "xclip_read_help_passthrough",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "-help", "-o"},
+			expect: expectFallback,
+		},
+		{
+			name:   "xclip_image_quiet_out_first",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "-quiet", "-o", "-t", "image/png"},
+			expect: expectInterceptImage,
+		},
+		{
+			name:   "xclip_read_selection_alias_override_passthrough",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "-o", "-sel", "primary"},
+			expect: expectFallback,
+		},
+		{
+			name:   "xclip_read_flag_is_not_target_value",
+			render: XclipShim,
+			args:   []string{"-selection", "clipboard", "-t", "-o"},
+			expect: expectFallback,
+		},
+		{
 			name:   "opencode_xclip_image",
 			render: XclipShim,
 			args:   []string{"-selection", "clipboard", "-t", "image/png", "-o"},
@@ -543,7 +579,7 @@ func TestShimInterceptsMatchingInvocations(t *testing.T) {
 			if clipType == "" {
 				clipType = "image"
 			}
-			_, _ = writeFakeCurlWithType(t, tmpDir, clipType)
+			curlArgvLog, _ := writeFakeCurlWithType(t, tmpDir, clipType)
 
 			// Fake "real" binary records its args to a sentinel and exits 0.
 			realBin := filepath.Join(tmpDir, "fake-real")
@@ -618,6 +654,9 @@ func TestShimInterceptsMatchingInvocations(t *testing.T) {
 					t.Fatalf("expected stdout to contain text target, got %q", string(out))
 				}
 			case expectFallback:
+				if _, err := os.Stat(curlArgvLog); !os.IsNotExist(err) {
+					t.Fatalf("passthrough invocation must not contact the clipboard daemon: %v", err)
+				}
 				if !fallbackInvoked {
 					t.Fatalf("expected fallback invocation, but sentinel was absent (stdout=%q)", string(out))
 				}
